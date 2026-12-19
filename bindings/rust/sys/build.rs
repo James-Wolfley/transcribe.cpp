@@ -425,6 +425,26 @@ fn cargo_library_name(path: &Path) -> Option<(&'static str, String)> {
     None
 }
 
+// A second statically linked GGML (for example llama.cpp) must not resolve
+// any of our internal symbols. Keep only the public C ABI externally visible.
+fn isolated_archive(lib_dir: &Path, libraries: &[String]) {
+    use std::process::Command;
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let obj = out.join("transcribe-private.o");
+    let archive = out.join("libtranscribe-private.a");
+    let run = |cmd: &mut Command| {
+        assert!(cmd.status().expect("GNU binutils required").success(), "failed: {cmd:?}");
+    };
+    run(Command::new("ld.bfd")
+        .args(["-r", "--force-group-allocation", "--whole-archive", "-o"])
+        .arg(&obj)
+        .args(libraries.iter().map(|name| lib_dir.join(format!("lib{name}.a")))));
+    run(Command::new("objcopy").args(["-w", "-G", "transcribe_*"]).arg(&obj));
+    run(Command::new("ar").arg("rcs").arg(&archive).arg(&obj));
+    println!("cargo:rustc-link-search=native={}", out.display());
+    println!("cargo:rustc-link-lib=static=transcribe-private");
+}
+
 fn emit_link_lines(prefix: &Path, manifest_path: &Path) {
     let text = std::fs::read_to_string(manifest_path).expect("read transcribe-link.json");
     let json: serde_json::Value = serde_json::from_str(&text).expect("parse transcribe-link.json");
@@ -448,8 +468,12 @@ fn emit_link_lines(prefix: &Path, manifest_path: &Path) {
     // single-pass-GNU-ld safe (each archive's undefined refs resolve in a
     // later one: transcribe -> ggml -> backends -> ggml-base).
     let kind = if shared { "dylib" } else { "static" };
-    for name in strs("libraries") {
-        println!("cargo:rustc-link-lib={kind}={name}");
+    if !shared && feature("ISOLATED_GGML") {
+        isolated_archive(&lib_dir, &strs("libraries"));
+    } else {
+        for name in strs("libraries") {
+            println!("cargo:rustc-link-lib={kind}={name}");
+        }
     }
 
     // Absolute library paths (e.g. ROCm SDK libraries, compiler-rt, or a

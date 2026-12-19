@@ -22,6 +22,7 @@ name = "transcribe_cpp"
 path = "src/lib.rs"
 
 [features]
+isolated-ggml = ["transcribe-cpp-sys/isolated-ggml"]
 # These mirror transcribe-cpp-sys: enabling a backend here just forwards the
 # feature to the -sys crate, which forwards it to the CMake build.
 default = ["metal"]

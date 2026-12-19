@@ -59,6 +59,7 @@ name = "transcribe_cpp_sys"
 path = "bindings/rust/sys/src/lib.rs"
 
 [features]
+isolated-ggml = []
 # Metal is the default backend on Apple targets; on every other target the
 # `metal` feature is a no-op (build.rs only forwards -DTRANSCRIBE_METAL=ON when
 # the host is Apple — non-Apple uses the CMake default, which is CPU). A pure
